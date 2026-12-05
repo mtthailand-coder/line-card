@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>แชร์การ์ดใบสั่งงานซ่อมบำรุง</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <style>
+    body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f1f5f9; color: #1e293b; text-align: center; padding: 20px; }
+    .box { background: white; padding: 24px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); max-width: 360px; width: 100%; }
+    .btn { background: #06C755; color: white; border: none; padding: 12px 20px; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 14px; width: 100%; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h3 id="msg">⏳ กำลังเตรียมการ์ดใบสั่งงาน...</h3>
+    <p id="sub" style="font-size:13px; color:#64748b;">กรุณารอสักครู่ หน้าต่างเลือกกลุ่ม LINE จะเด้งขึ้นมาอัตโนมัติ</p>
+    <button id="retryBtn" class="btn" style="display:none;" onclick="shareNow()">📤 กดเพื่อเลือกกลุ่มส่งการ์ด</button>
+  </div>
+
+  <script>
+    const LIFF_ID = "2013009078-yvAt8gPK"; // รหัส LIFF ID ของคุณ
+    let flexPayload = null;
+
+    function buildFlexFromParams() {
+      const p = new URLSearchParams(window.location.search);
+      const title = p.get('title') || 'ใบสั่งงานซ่อมบำรุง';
+      const mn = p.get('mn') || '-';
+      const mo = p.get('mo') || '-';
+      const area = p.get('area') || '-';
+      const fl = p.get('fl') || '-';
+      const machine = p.get('machine') || '-';
+      const operator = p.get('operator') || '-';
+      const symptom = p.get('symptom') || '-';
+      const status = p.get('status') || 'รอดำเนินการ';
+      const reportUrl = p.get('reportUrl') || 'https://google.com';
+      const editUrl = p.get('editUrl') || reportUrl;
+      const imgUrl = p.get('img') || '';
+
+      const isDone = status.includes('TECO') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
+      const headerColor = isDone ? '#007A53' : '#D97706';
+      const headerIcon = isDone ? '✔ ' : '🔧 ';
+
+      const bodyContents = [
+        { type: "text", text: title, weight: "bold", size: "lg", wrap: true, color: "#111111" },
+        {
+          type: "box", layout: "vertical", margin: "md", spacing: "xs",
+          contents: [
+            { type: "box", layout: "horizontal", contents: [{ type: "text", text: "MN / MO", size: "xs", color: "#888888", flex: 4 }, { type: "text", text: `${mn} / ${mo}`, size: "xs", color: "#111111", align: "end", flex: 6 }] },
+            { type: "box", layout: "horizontal", contents: [{ type: "text", text: "พื้นที่", size: "xs", color: "#888888", flex: 4 }, { type: "text", text: area, size: "xs", color: "#111111", align: "end", flex: 6, wrap: true }] },
+            { type: "box", layout: "horizontal", contents: [{ type: "text", text: "เครื่องจักร", size: "xs", color: "#888888", flex: 4 }, { type: "text", text: `${fl} (${machine})`, size: "xs", color: "#111111", align: "end", flex: 6, wrap: true }] },
+            { type: "box", layout: "horizontal", contents: [{ type: "text", text: "ผู้ดำเนินการ", size: "xs", color: "#888888", flex: 4 }, { type: "text", text: operator, size: "xs", color: "#111111", align: "end", flex: 6, wrap: true }] }
+          ]
+        },
+        { type: "separator", margin: "md" },
+        { type: "text", text: "ปัญหา / อาการที่รับแจ้ง", size: "xxs", color: "#888888", margin: "md" },
+        { type: "text", text: symptom, size: "sm", color: "#111111", weight: "bold", wrap: true }
+      ];
+
+      if (imgUrl) {
+        bodyContents.push({
+          type: "image", url: imgUrl, size: "full", aspectRatio: "16:9", aspectMode: "cover", margin: "md",
+          action: { type: "uri", uri: reportUrl }
+        });
+      }
+
+      return [{
+        type: "flex",
+        altText: `${status}: ${title}`,
+        contents: {
+          type: "bubble",
+          size: "giga",
+          header: {
+            type: "box", layout: "vertical", backgroundColor: headerColor, paddingAll: "14px",
+            contents: [
+              { type: "text", text: headerIcon + status, weight: "bold", size: "md", color: "#FFFFFF", wrap: true }
+            ]
+          },
+          body: { type: "box", layout: "vertical", contents: bodyContents },
+          footer: {
+            type: "box", layout: "horizontal", spacing: "sm",
+            contents: [
+              { type: "button", style: "primary", color: "#D97706", height: "sm", flex: 1, action: { type: "uri", label: "📝 บันทึกปิดงาน", uri: editUrl } },
+              { type: "button", style: "secondary", height: "sm", flex: 1, action: { type: "uri", label: "📄 ดูรายงาน/รูป", uri: reportUrl } }
+            ]
+          }
+        }
+      }];
+    }
+
+    async function shareNow() {
+      try {
+        const res = await liff.shareTargetPicker(flexPayload);
+        if (res) {
+          document.getElementById('msg').innerText = "✅ ส่งการ์ดเข้ากลุ่มเรียบร้อย!";
+          document.getElementById('sub').innerText = "กำลังปิดหน้าต่าง...";
+          setTimeout(() => liff.closeWindow(), 1000);
+        }
+      } catch (err) {
+        document.getElementById('msg').innerText = "⚠️ กดปุ่มด้านล่างเพื่อเลือกกลุ่ม";
+        document.getElementById('retryBtn').style.display = "block";
+      }
+    }
+
+    async function init() {
+      flexPayload = buildFlexFromParams();
+      await liff.init({ liffId: LIFF_ID });
+      if (!liff.isLoggedIn()) {
+        liff.login();
+        return;
+      }
+      document.getElementById('retryBtn').style.display = "block";
+      shareNow();
+    }
+
+    init();
+  </script>
+</body>
+</html>
