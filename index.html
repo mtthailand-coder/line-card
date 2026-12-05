@@ -19,7 +19,7 @@
   </div>
 
   <script>
-    const LIFF_ID = "2013009078-yvAt8gPK"; // รหัส LIFF ID ของคุณ
+    const LIFF_ID = "2013009078-yvAt8gPK";
     let flexPayload = null;
 
     function buildFlexFromParams() {
@@ -37,7 +37,7 @@
       const editUrl = p.get('editUrl') || reportUrl;
       const imgUrl = p.get('img') || '';
 
-      const isDone = status.includes('TECO') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
+      const isDone = status.includes('TECO') || status.toLowerCase().includes('technical') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
       const headerColor = isDone ? '#007A53' : '#D97706';
       const headerIcon = isDone ? '✔ ' : '🔧 ';
 
@@ -64,6 +64,15 @@
         });
       }
 
+      const footerButtons = isDone
+        ? [
+            { type: "button", style: "primary", color: "#007A53", height: "sm", flex: 1, action: { type: "uri", label: "📄 ดูรายงาน / รูปภาพ", uri: reportUrl } }
+          ]
+        : [
+            { type: "button", style: "primary", color: "#D97706", height: "sm", flex: 1, action: { type: "uri", label: "📝 บันทึกปิดงาน", uri: editUrl } },
+            { type: "button", style: "secondary", height: "sm", flex: 1, action: { type: "uri", label: "📄 ดูรายงาน/รูป", uri: reportUrl } }
+          ];
+
       return [{
         type: "flex",
         altText: `${status}: ${title}`,
@@ -79,10 +88,7 @@
           body: { type: "box", layout: "vertical", contents: bodyContents },
           footer: {
             type: "box", layout: "horizontal", spacing: "sm",
-            contents: [
-              { type: "button", style: "primary", color: "#D97706", height: "sm", flex: 1, action: { type: "uri", label: "📝 บันทึกปิดงาน", uri: editUrl } },
-              { type: "button", style: "secondary", height: "sm", flex: 1, action: { type: "uri", label: "📄 ดูรายงาน/รูป", uri: reportUrl } }
-            ]
+            contents: footerButtons
           }
         }
       }];
