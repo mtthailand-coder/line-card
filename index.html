@@ -37,7 +37,7 @@
 
     let pendingFlexMessage = null;
 
-    // ฟังก์ชันสร้างตารางรูปภาพแนวนอนแถวละ 3 รูป (กดดูรูปขยายได้)
+    // สร้างตารางรูปภาพแนวนอนแถวละ 3 รูป ขนาดเท่ากันทุกรูป (แตะดูรูปขยายได้)
     function buildPhotoGridRows(idsStr, maxCount) {
       if (!idsStr) return [];
       const urls = idsStr.split(',')
@@ -58,7 +58,7 @@
               aspectRatio: '4:3',
               aspectMode: 'cover',
               flex: 1,
-              action: { type: 'uri', uri: urls[i + j] } // แตะที่รูปเพื่อเปิดดูรูปขยายเต็มจอ
+              action: { type: 'uri', uri: urls[i + j] }
             });
           } else {
             rowItems.push({ type: 'box', layout: 'vertical', flex: 1, contents: [] });
@@ -119,9 +119,13 @@
           const operator = params.get('operator') || '-';
           const symptom = params.get('symptom') || '-';
           const status = params.get('status') || '-';
-          const reportUrl = params.get('reportUrl') || `${GAS_WEB_APP_URL}?row=${row}`;
           const bImgs = params.get('bImgs') || '';
           const aImgs = params.get('aImgs') || '';
+
+          // ให้ปุ่มดูรายงานวิ่งผ่าน LIFF เสมอ เพื่อเก็บ Log และเปิดได้ทั้งมือถือและคอมพิวเตอร์
+          const liffViewUrl = row
+            ? `https://liff.line.me/${LIFF_ID}?mode=view&row=${encodeURIComponent(row)}&source=${encodeURIComponent('ปุ่มบนการ์ดใน LINE')}`
+            : `https://liff.line.me/${LIFF_ID}`;
 
           const isCompleted = status.includes('TECO') || status.toLowerCase().includes('technical') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
           const headerColor = isCompleted ? '#007A53' : '#D97706';
@@ -152,21 +156,18 @@
             }
           ];
 
-          // 1. รูปก่อนซ่อม 3 รูป เรียงแนวนอนขนาดเล็ก กดดูรูปขยายได้
           if (beforeRows.length > 0) {
             bodyContents.push({ type: 'separator', margin: 'md' });
             bodyContents.push({ type: 'text', text: 'รูปก่อนซ่อม', size: 'xs', weight: 'bold', color: '#334155', margin: 'md' });
             beforeRows.forEach(r => bodyContents.push(r));
           }
 
-          // 2. รูปหลังซ่อม 6 รูป เรียงแถวละ 3 รูป จำนวน 2 แถวตามแนวนอน กดดูรูปขยายได้
           if (afterRows.length > 0) {
             bodyContents.push({ type: 'separator', margin: 'md' });
             bodyContents.push({ type: 'text', text: 'รูปหลังซ่อม', size: 'xs', weight: 'bold', color: '#334155', margin: 'md' });
             afterRows.forEach(r => bodyContents.push(r));
           }
 
-          // ลิงก์สำหรับปุ่ม "แชร์" บนการ์ด เพื่อให้ผู้รับกดแชร์การ์ดใบนี้ต่อได้ทันที
           const forwardParams = new URLSearchParams(window.location.search);
           forwardParams.set('source', 'ปุ่มแชร์บนการ์ดใน LINE');
           const forwardShareUrl = `https://liff.line.me/${LIFF_ID}?${forwardParams.toString()}`;
@@ -184,13 +185,12 @@
                 ]
               },
               body: { type: 'box', layout: 'vertical', contents: bodyContents },
-              // 3. ปุ่มซ้าย "ดูรายงาน" (ตัดคำว่า /รูป ออก) และ 4. ปุ่มขวา "แชร์"
               footer: {
                 type: 'box', layout: 'horizontal', spacing: 'sm',
                 contents: [
                   {
                     type: 'button', style: 'primary', color: headerColor, height: 'sm', flex: 6,
-                    action: { type: 'uri', label: '📄 ดูรายงาน', uri: reportUrl }
+                    action: { type: 'uri', label: '📄 ดูรายงาน / ปิดงาน', uri: liffViewUrl }
                   },
                   {
                     type: 'button', style: 'secondary', height: 'sm', flex: 4,
@@ -241,7 +241,6 @@
               }
             }, 1200);
           } else {
-            // กรณีกดยกเลิกหน้าเลือกแชต
             document.getElementById('loader').style.display = 'none';
             document.getElementById('titleText').innerText = 'ยกเลิกการแชร์';
             document.getElementById('descText').innerText = 'คุณสามารถกดปุ่มด้านล่างเพื่อเลือกแชร์อีกครั้งหรือกลับหน้ารายงาน';
