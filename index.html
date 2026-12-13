@@ -1,191 +1,265 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ระบบรายงานซ่อมบำรุง</title>
-  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ระบบติดตามใบสั่งงานซ่อมบำรุง</title>
+  <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
-    body { font-family: 'Sarabun', sans-serif; background: #0f172a; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 20px; text-align: center; }
-    .loader { border: 4px solid #334155; border-top: 4px solid #06C755; border-radius: 50%; width: 42px; height: 42px; animation: spin 1s linear infinite; margin-bottom: 16px; }
+    body { font-family: 'Sarabun', sans-serif; background: #0f172a; color: white; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 20px; text-align: center; }
+    .box { background: #1e293b; padding: 28px 24px; border-radius: 16px; max-width: 380px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+    .spinner { border: 4px solid #334155; border-top: 4px solid #06C755; border-radius: 50%; width: 42px; height: 42px; animation: spin 1s linear infinite; margin: 0 auto 16px auto; }
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-    .btn { background: #06C755; color: white; border: none; padding: 12px 24px; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; margin-top: 14px; display: none; }
-    p { color: #cbd5e1; font-size: 14px; max-width: 320px; line-height: 1.5; }
+    h3 { margin: 0 0 8px 0; font-size: 18px; }
+    p { margin: 0 0 16px 0; font-size: 14px; color: #94a3b8; line-height: 1.5; }
+    .btn { display: none; width: 100%; padding: 13px; border-radius: 10px; font-size: 15px; font-weight: bold; border: none; cursor: pointer; margin-top: 10px; text-decoration: none; box-sizing: border-box; }
+    .btn-green { background: #06C755; color: white; }
+    .btn-gray { background: #334155; color: white; }
   </style>
 </head>
 <body>
-  <div class="loader" id="spinner"></div>
-  <h3 id="statusTitle" style="margin:0 0 8px 0;">กำลังเชื่อมต่อระบบ LINE...</h3>
-  <p id="statusDesc">กรุณารอสักครู่ ระบบกำลังตรวจสอบสิทธิ์และบันทึกข้อมูล</p>
-  <button id="actionBtn" class="btn" onclick="retryShare()">📤 เลือกห้องแชตเพื่อส่งการ์ด</button>
+  <div class="box">
+    <div id="loader" class="spinner"></div>
+    <h3 id="titleText">กำลังตรวจสอบสิทธิ์ผู้ใช้งาน...</h3>
+    <p id="descText">กรุณารอสักครู่ ระบบกำลังเชื่อมต่อกับ LINE</p>
+    <button id="retryShareBtn" class="btn btn-green" onclick="executeShare()">📤 เลือกกลุ่มเพื่อแชร์การ์ดอีกครั้ง</button>
+    <a id="fallbackLinkBtn" class="btn btn-gray" href="#">📄 เปิดดูรายงานทันที</a>
+  </div>
 
   <script>
     const LIFF_ID = '2013009078-yvAt8gPK';
-    const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzrONKuhgo_Sm9Ur0UBaR0Qm3XrqPkc-wUw1sJ3iN3b9UInzhUoM3wqml7SeEvbmlKqHA/exec';
+    const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzrONKuhgo_Sm9Ur0UBaR0Qm3XrqPkc-wUw1sJ3iN3b9UInzhUoM3wqml7SeEvbmlKqHA/exec';
 
     const params = new URLSearchParams(window.location.search);
-    const mode = params.get('mode') || 'share';
-    const rowNum = params.get('row') || '';
-    const sourceChannel = params.get('source') || 'LINE LIFF';
+    const mode = params.get('mode') || 'view';
+    const row = params.get('row') || '';
+    const source = params.get('source') || 'LINE LIFF';
 
-    let userProfile = { displayName: 'ไม่ระบุชื่อ', userId: 'ไม่ระบุ_UID' };
-    let deviceOS = 'Unknown';
+    let pendingFlexMessage = null;
 
-    function detectOS() {
-      const ua = navigator.userAgent;
-      if (/android/i.test(ua)) return 'Android';
-      if (/iPad|iPhone|iPod/.test(ua)) return 'iOS';
-      if (/Windows/i.test(ua)) return 'Windows PC';
-      if (/Mac/i.test(ua)) return 'Mac';
-      return liff.getOS() || 'Web Browser';
+    // ฟังก์ชันสร้างตารางรูปภาพแนวนอนแถวละ 3 รูป (กดดูรูปขยายได้)
+    function buildPhotoGridRows(idsStr, maxCount) {
+      if (!idsStr) return [];
+      const urls = idsStr.split(',')
+        .map(id => id.trim())
+        .filter(Boolean)
+        .slice(0, maxCount)
+        .map(id => 'https://lh3.googleusercontent.com/d/' + id);
+
+      const rows = [];
+      for (let i = 0; i < urls.length; i += 3) {
+        const rowItems = [];
+        for (let j = 0; j < 3; j++) {
+          if (i + j < urls.length) {
+            rowItems.push({
+              type: 'image',
+              url: urls[i + j],
+              size: 'full',
+              aspectRatio: '4:3',
+              aspectMode: 'cover',
+              flex: 1,
+              action: { type: 'uri', uri: urls[i + j] } // แตะที่รูปเพื่อเปิดดูรูปขยายเต็มจอ
+            });
+          } else {
+            rowItems.push({ type: 'box', layout: 'vertical', flex: 1, contents: [] });
+          }
+        }
+        rows.push({
+          type: 'box',
+          layout: 'horizontal',
+          spacing: 'sm',
+          margin: 'sm',
+          contents: rowItems
+        });
+      }
+      return rows;
     }
 
-    // ฟังก์ชันส่งข้อมูลไปบันทึกใน Google Sheets (ใช้ sendBeacon / fetch keepalive เพื่อไม่ให้หลุดตอนเปลี่ยนหน้า)
-    function sendUsageLog(activityType) {
-      if (!rowNum) return Promise.resolve();
-      const logUrl = `${APPS_SCRIPT_URL}?action=log`
-        + `&row=${encodeURIComponent(rowNum)}`
-        + `&type=${encodeURIComponent(activityType)}`
-        + `&source=${encodeURIComponent(sourceChannel)}`
-        + `&name=${encodeURIComponent(userProfile.displayName)}`
-        + `&uid=${encodeURIComponent(userProfile.userId)}`
-        + `&os=${encodeURIComponent(deviceOS)}`;
+    function sendUsageLog(type, profile, osName) {
+      if (!row) return Promise.resolve();
+      const logUrl = `${GAS_WEB_APP_URL}?action=log`
+        + `&row=${encodeURIComponent(row)}`
+        + `&type=${encodeURIComponent(type)}`
+        + `&source=${encodeURIComponent(source)}`
+        + `&name=${encodeURIComponent(profile.displayName || '')}`
+        + `&uid=${encodeURIComponent(profile.userId || '')}`
+        + `&os=${encodeURIComponent(osName || '')}`;
 
-      return fetch(logUrl, { method: 'GET', mode: 'no-cors', keepalive: true }).catch(() => {});
+      return fetch(logUrl, { mode: 'no-cors' }).catch(() => {});
     }
 
     async function main() {
       try {
         await liff.init({ liffId: LIFF_ID });
+
         if (!liff.isLoggedIn()) {
           liff.login({ redirectUri: window.location.href });
           return;
         }
 
-        deviceOS = detectOS();
+        let profile = { displayName: 'ไม่ระบุชื่อ', userId: '' };
         try {
-          const profile = await liff.getProfile();
-          userProfile.displayName = profile.displayName || 'ไม่ระบุชื่อ';
-          userProfile.userId = profile.userId || 'ไม่ระบุ_UID';
+          profile = await liff.getProfile();
         } catch (e) {}
 
-        // โหมด 1: กดปุ่ม "ดูรายงาน/รูป"
-        if (mode === 'view') {
-          document.getElementById('statusTitle').innerText = 'กำลังเปิดรายงาน...';
-          await sendUsageLog('ดูรายงาน/รูป');
-          // หน่วงเวลา 400ms ให้คำสั่งบันทึกวิ่งเข้า Google Sheets เรียบร้อยก่อนเปลี่ยนหน้า
-          setTimeout(() => {
-            window.location.replace(`${APPS_SCRIPT_URL}?row=${encodeURIComponent(rowNum)}`);
-          }, 400);
-          return;
-        }
+        const osName = liff.getOS() || 'unknown';
 
-        // โหมด 2: กดปุ่ม "แชร์การ์ดเข้า LINE"
-        await openSharePicker();
+        if (mode === 'share') {
+          document.getElementById('titleText').innerText = 'กำลังเตรียมการ์ดใบงาน...';
+          document.getElementById('descText').innerText = 'กรุณาเลือกกลุ่มแชตหรือเพื่อนที่ต้องการส่งการ์ด';
+
+          await sendUsageLog('แชร์การ์ดเข้า LINE', profile, osName);
+
+          const title = params.get('title') || 'ใบรายงานการซ่อมบำรุง';
+          const mn = params.get('mn') || '-';
+          const mo = params.get('mo') || '-';
+          const area = params.get('area') || '-';
+          const fl = params.get('fl') || '-';
+          const machine = params.get('machine') || '-';
+          const operator = params.get('operator') || '-';
+          const symptom = params.get('symptom') || '-';
+          const status = params.get('status') || '-';
+          const reportUrl = params.get('reportUrl') || `${GAS_WEB_APP_URL}?row=${row}`;
+          const bImgs = params.get('bImgs') || '';
+          const aImgs = params.get('aImgs') || '';
+
+          const isCompleted = status.includes('TECO') || status.toLowerCase().includes('technical') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
+          const headerColor = isCompleted ? '#007A53' : '#D97706';
+          const headerIcon = isCompleted ? '✔ ' : '🔧 ';
+          const machineText = (machine && machine !== '-') ? `${fl} (${machine})` : fl;
+
+          const beforeRows = buildPhotoGridRows(bImgs, 3);
+          const afterRows  = buildPhotoGridRows(aImgs, 6);
+
+          const bodyContents = [
+            { type: 'text', text: title, weight: 'bold', size: 'lg', wrap: true, color: '#111111' },
+            {
+              type: 'box', layout: 'vertical', margin: 'md', spacing: 'xs',
+              contents: [
+                { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'MN / MO', size: 'xs', color: '#888888', flex: 3 }, { type: 'text', text: `${mn} / ${mo}`, size: 'xs', color: '#111111', align: 'end', flex: 7, wrap: true }] },
+                { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'พื้นที่', size: 'xs', color: '#888888', flex: 3 }, { type: 'text', text: area, size: 'xs', color: '#111111', align: 'end', flex: 7, wrap: true }] },
+                { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'เครื่องจักร', size: 'xs', color: '#888888', flex: 3 }, { type: 'text', text: machineText, size: 'xs', color: '#111111', align: 'end', flex: 7, wrap: true }] },
+                { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'ผู้ดำเนินการ', size: 'xs', color: '#888888', flex: 3 }, { type: 'text', text: operator, size: 'xs', color: '#111111', align: 'end', flex: 7, wrap: true }] }
+              ]
+            },
+            { type: 'separator', margin: 'md' },
+            {
+              type: 'box', layout: 'vertical', margin: 'sm',
+              contents: [
+                { type: 'text', text: 'ปัญหา / อาการที่รับแจ้ง', size: 'xxs', color: '#888888' },
+                { type: 'text', text: symptom, size: 'sm', color: '#111111', wrap: true, weight: 'bold' }
+              ]
+            }
+          ];
+
+          // 1. รูปก่อนซ่อม 3 รูป เรียงแนวนอนขนาดเล็ก กดดูรูปขยายได้
+          if (beforeRows.length > 0) {
+            bodyContents.push({ type: 'separator', margin: 'md' });
+            bodyContents.push({ type: 'text', text: 'รูปก่อนซ่อม', size: 'xs', weight: 'bold', color: '#334155', margin: 'md' });
+            beforeRows.forEach(r => bodyContents.push(r));
+          }
+
+          // 2. รูปหลังซ่อม 6 รูป เรียงแถวละ 3 รูป จำนวน 2 แถวตามแนวนอน กดดูรูปขยายได้
+          if (afterRows.length > 0) {
+            bodyContents.push({ type: 'separator', margin: 'md' });
+            bodyContents.push({ type: 'text', text: 'รูปหลังซ่อม', size: 'xs', weight: 'bold', color: '#334155', margin: 'md' });
+            afterRows.forEach(r => bodyContents.push(r));
+          }
+
+          // ลิงก์สำหรับปุ่ม "แชร์" บนการ์ด เพื่อให้ผู้รับกดแชร์การ์ดใบนี้ต่อได้ทันที
+          const forwardParams = new URLSearchParams(window.location.search);
+          forwardParams.set('source', 'ปุ่มแชร์บนการ์ดใน LINE');
+          const forwardShareUrl = `https://liff.line.me/${LIFF_ID}?${forwardParams.toString()}`;
+
+          pendingFlexMessage = {
+            type: 'flex',
+            altText: `${status}: ${title}`,
+            contents: {
+              type: 'bubble',
+              size: 'giga',
+              header: {
+                type: 'box', layout: 'vertical', backgroundColor: headerColor, paddingAll: '15px',
+                contents: [
+                  { type: 'text', text: headerIcon + status, weight: 'bold', size: 'lg', color: '#FFFFFF', wrap: true }
+                ]
+              },
+              body: { type: 'box', layout: 'vertical', contents: bodyContents },
+              // 3. ปุ่มซ้าย "ดูรายงาน" (ตัดคำว่า /รูป ออก) และ 4. ปุ่มขวา "แชร์"
+              footer: {
+                type: 'box', layout: 'horizontal', spacing: 'sm',
+                contents: [
+                  {
+                    type: 'button', style: 'primary', color: headerColor, height: 'sm', flex: 6,
+                    action: { type: 'uri', label: '📄 ดูรายงาน', uri: reportUrl }
+                  },
+                  {
+                    type: 'button', style: 'secondary', height: 'sm', flex: 4,
+                    action: { type: 'uri', label: '📤 แชร์', uri: forwardShareUrl }
+                  }
+                ]
+              }
+            }
+          };
+
+          await executeShare();
+
+        } else {
+          // โหมดดูรายงาน (mode=view)
+          document.getElementById('titleText').innerText = 'กำลังเปิดรายงานการซ่อม...';
+          document.getElementById('descText').innerText = `ยินดีต้อนรับคุณ ${profile.displayName}`;
+
+          await sendUsageLog('ดูรายงาน', profile, osName);
+
+          const targetUrl = row ? `${GAS_WEB_APP_URL}?row=${encodeURIComponent(row)}` : GAS_WEB_APP_URL;
+          window.location.replace(targetUrl);
+        }
 
       } catch (err) {
-        document.getElementById('spinner').style.display = 'none';
-        document.getElementById('statusTitle').innerText = 'เกิดข้อผิดพลาดในการเชื่อมต่อ';
-        document.getElementById('statusDesc').innerText = err.message || 'กรุณาเปิดลิงก์นี้ผ่านแอปพลิเคชัน LINE';
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('titleText').innerText = 'เกิดข้อผิดพลาดในการเชื่อมต่อ';
+        document.getElementById('descText').innerText = err.message || 'ไม่สามารถเชื่อมต่อ LINE LIFF ได้';
+        const fallbackBtn = document.getElementById('fallbackLinkBtn');
+        fallbackBtn.href = row ? `${GAS_WEB_APP_URL}?row=${encodeURIComponent(row)}` : GAS_WEB_APP_URL;
+        fallbackBtn.style.display = 'block';
       }
     }
 
-    function buildFlexPayload() {
-      const title = params.get('title') || 'รายงานผลการซ่อมบำรุง';
-      const mn = params.get('mn') || '-';
-      const mo = params.get('mo') || '-';
-      const area = params.get('area') || '-';
-      const fl = params.get('fl') || '-';
-      const machine = params.get('machine') || '-';
-      const operator = params.get('operator') || '-';
-      const symptom = params.get('symptom') || '-';
-      const status = params.get('status') || '-';
-      const reportUrl = params.get('reportUrl') || `${APPS_SCRIPT_URL}?row=${rowNum}`;
-      const editUrl = params.get('editUrl') || reportUrl;
-      const imgUrl = params.get('img') || '';
-
-      const isCompleted = status.includes('TECO') || status.includes('สำเร็จ') || status.includes('ปิดงาน');
-      const headerColor = isCompleted ? '#007A53' : '#D97706';
-
-      const bodyContents = [
-        { type: 'text', text: title, weight: 'bold', size: 'lg', wrap: true, color: '#111111' },
-        {
-          type: 'box', layout: 'vertical', margin: 'md', spacing: 'xs',
-          contents: [
-            { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'MN / MO', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: `${mn} / ${mo}`, size: 'xs', color: '#111111', align: 'end', flex: 6 }] },
-            { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'พื้นที่', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: area, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
-            { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'เครื่องจักร', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: `${fl} (${machine})`, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
-            { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'ผู้ดำเนินการ', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: operator, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] }
-          ]
-        },
-        { type: 'separator', margin: 'md' },
-        { type: 'text', text: 'ปัญหา / อาการที่รับแจ้ง', size: 'xxs', color: '#888888', margin: 'md' },
-        { type: 'text', text: symptom, size: 'sm', color: '#111111', weight: 'bold', wrap: true }
-      ];
-
-      if (imgUrl) {
-        bodyContents.push({
-          type: 'image', url: imgUrl, size: 'full', aspectRatio: '16:9', aspectMode: 'cover', margin: 'md',
-          action: { type: 'uri', uri: reportUrl }
-        });
-      }
-
-      const footerButtons = !isCompleted ? [
-        { type: 'button', style: 'primary', color: '#D97706', height: 'sm', flex: 1, action: { type: 'uri', label: '📝 บันทึกปิดงาน', uri: editUrl } },
-        { type: 'button', style: 'secondary', height: 'sm', flex: 1, action: { type: 'uri', label: '📄 ดูรายงาน/รูป', uri: reportUrl } }
-      ] : [
-        { type: 'button', style: 'primary', color: '#007A53', height: 'sm', flex: 1, action: { type: 'uri', label: '📄 ดูรายงาน/รูป', uri: reportUrl } }
-      ];
-
-      return [{
-        type: 'flex',
-        altText: `${status}: ${title}`,
-        contents: {
-          type: 'bubble', size: 'giga',
-          header: {
-            type: 'box', layout: 'vertical', backgroundColor: headerColor, paddingAll: '15px',
-            contents: [{ type: 'text', text: (isCompleted ? '✔ ' : '🔧 ') + status, weight: 'bold', size: 'md', color: '#FFFFFF', wrap: true }]
-          },
-          body: { type: 'box', layout: 'vertical', contents: bodyContents },
-          footer: { type: 'box', layout: 'horizontal', spacing: 'sm', contents: footerButtons }
-        }
-      }];
-    }
-
-    async function openSharePicker() {
-      document.getElementById('statusTitle').innerText = 'เลือกกลุ่มหรือแชตที่ต้องการส่งการ์ด';
-      document.getElementById('statusDesc').innerText = 'ระบบจะบันทึกประวัติการแชร์ให้อัตโนมัติเมื่อกดส่งสำเร็จ';
-      document.getElementById('actionBtn').style.display = 'inline-block';
-
-      if (!liff.isApiAvailable('shareTargetPicker')) {
-        document.getElementById('spinner').style.display = 'none';
-        document.getElementById('statusTitle').innerText = 'อุปกรณ์นี้ไม่รองรับการแชร์การ์ด';
-        document.getElementById('statusDesc').innerText = 'กรุณาเปิดลิงก์นี้ผ่านแอป LINE บนมือถือ';
-        return;
-      }
-
-      const res = await liff.shareTargetPicker(buildFlexPayload());
-      if (res) {
-        // กดแชร์เข้าห้องแชตสำเร็จ -> บันทึกลง Google Sheets ทันที
-        document.getElementById('statusTitle').innerText = '✅ แชร์การ์ดสำเร็จ! กำลังบันทึกประวัติ...';
-        await sendUsageLog('แชร์การ์ดเข้า LINE');
-        setTimeout(() => {
-          if (liff.isInClient()) {
-            liff.closeWindow();
+    async function executeShare() {
+      if (!pendingFlexMessage) return;
+      try {
+        if (liff.isApiAvailable('shareTargetPicker')) {
+          const res = await liff.shareTargetPicker([pendingFlexMessage]);
+          if (res) {
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('titleText').innerText = '✅ แชร์การ์ดเรียบร้อยแล้ว';
+            document.getElementById('descText').innerText = 'กำลังพากลับสู่หน้ารายงาน...';
+            setTimeout(() => {
+              if (liff.isInClient()) {
+                liff.closeWindow();
+              } else {
+                window.location.replace(`${GAS_WEB_APP_URL}?row=${encodeURIComponent(row)}`);
+              }
+            }, 1200);
           } else {
-            window.location.replace(`${APPS_SCRIPT_URL}?row=${encodeURIComponent(rowNum)}`);
+            // กรณีกดยกเลิกหน้าเลือกแชต
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('titleText').innerText = 'ยกเลิกการแชร์';
+            document.getElementById('descText').innerText = 'คุณสามารถกดปุ่มด้านล่างเพื่อเลือกแชร์อีกครั้งหรือกลับหน้ารายงาน';
+            document.getElementById('retryShareBtn').style.display = 'block';
+            const fallbackBtn = document.getElementById('fallbackLinkBtn');
+            fallbackBtn.href = `${GAS_WEB_APP_URL}?row=${encodeURIComponent(row)}`;
+            fallbackBtn.innerText = '⬅️ กลับหน้ารายงาน';
+            fallbackBtn.style.display = 'block';
           }
-        }, 500);
-      } else {
-        document.getElementById('spinner').style.display = 'none';
-        document.getElementById('statusTitle').innerText = 'ยกเลิกการแชร์การ์ด';
-        document.getElementById('statusDesc').innerText = 'กดปุ่มด้านล่างหากต้องการเลือกห้องแชตใหม่อีกครั้ง';
+        } else {
+          alert('อุปกรณ์หรือเบราว์เซอร์นี้ไม่รองรับการแชร์ผ่าน LINE กรุณาเปิดลิงก์นี้ในแอป LINE');
+        }
+      } catch (err) {
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('titleText').innerText = 'ไม่สามารถเปิดหน้าต่างแชร์ได้';
+        document.getElementById('descText').innerText = err.message;
+        document.getElementById('retryShareBtn').style.display = 'block';
       }
-    }
-
-    function retryShare() {
-      document.getElementById('spinner').style.display = 'block';
-      openSharePicker();
     }
 
     main();
