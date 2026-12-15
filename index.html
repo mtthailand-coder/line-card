@@ -109,17 +109,23 @@
     }
 
     function sendUsageLog(rowVal, type, sourceVal, profile, osName) {
-      if (!rowVal) return Promise.resolve();
-      const logUrl = `${GAS_WEB_APP_URL}?action=log`
-        + `&row=${encodeURIComponent(rowVal)}`
-        + `&type=${encodeURIComponent(type)}`
-        + `&source=${encodeURIComponent(sourceVal)}`
-        + `&name=${encodeURIComponent(profile.displayName || '')}`
-        + `&uid=${encodeURIComponent(profile.userId || '')}`
-        + `&os=${encodeURIComponent(osName || '')}`;
+  if (!rowVal) return Promise.resolve();
+  const logUrl = `${GAS_WEB_APP_URL}?action=log`
+    + `&row=${encodeURIComponent(rowVal)}`
+    + `&type=${encodeURIComponent(type)}`
+    + `&source=${encodeURIComponent(sourceVal)}`
+    + `&name=${encodeURIComponent(profile.displayName || '')}`
+    + `&uid=${encodeURIComponent(profile.userId || '')}`
+    + `&os=${encodeURIComponent(osName || '')}`;
 
-      return fetch(logUrl, { mode: 'no-cors' }).catch(() => {});
+  try {
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(logUrl);
     }
+  } catch (e) {}
+
+  return fetch(logUrl, { mode: 'no-cors', keepalive: true }).catch(() => {});
+}
 
     async function main() {
       // ระบบป้องกันค้าง: ถ้าเป็นโหมดดูรายงาน และเชื่อมต่อ LIFF เกิน 4 วินาที ให้เปิดหน้ารายงานทันที
