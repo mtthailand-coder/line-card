@@ -30,7 +30,6 @@
     const LIFF_ID = '2013009078-yvAt8gPK';
     const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzrONKuhgo_Sm9Ur0UBaR0Qm3XrqPkc-wUw1sJ3iN3b9UInzhUoM3wqml7SeEvbmlKqHA/exec';
 
-    // ดึงพารามิเตอร์ทั้งจาก URL ปกติ และจาก liff.state (กรณีเปิดบนเบราว์เซอร์ภายนอก)
     function extractAllParams() {
       const rawParams = new URLSearchParams(window.location.search);
       const liffState = rawParams.get('liff.state');
@@ -59,14 +58,13 @@
       ? `${GAS_WEB_APP_URL}?row=${encodeURIComponent(initialRow)}`
       : GAS_WEB_APP_URL;
 
-    // เตรียมปุ่มสำรองไว้ทันทีหาก LIFF โหลดช้า
     const fallbackBtn = document.getElementById('fallbackLinkBtn');
     fallbackBtn.href = initialTargetUrl;
     setTimeout(() => {
       if (fallbackBtn.style.display !== 'block') {
         fallbackBtn.style.display = 'block';
       }
-    }, 3000);
+    }, 5000);
 
     let pendingFlexMessage = null;
     let isRedirecting = false;
@@ -109,26 +107,26 @@
     }
 
     function sendUsageLog(rowVal, type, sourceVal, profile, osName) {
-  if (!rowVal) return Promise.resolve();
-  const logUrl = `${GAS_WEB_APP_URL}?action=log`
-    + `&row=${encodeURIComponent(rowVal)}`
-    + `&type=${encodeURIComponent(type)}`
-    + `&source=${encodeURIComponent(sourceVal)}`
-    + `&name=${encodeURIComponent(profile.displayName || '')}`
-    + `&uid=${encodeURIComponent(profile.userId || '')}`
-    + `&os=${encodeURIComponent(osName || '')}`;
+      if (!rowVal) return Promise.resolve();
+      const logUrl = `${GAS_WEB_APP_URL}?action=log`
+        + `&row=${encodeURIComponent(rowVal)}`
+        + `&type=${encodeURIComponent(type)}`
+        + `&source=${encodeURIComponent(sourceVal)}`
+        + `&name=${encodeURIComponent(profile.displayName || '')}`
+        + `&uid=${encodeURIComponent(profile.userId || '')}`
+        + `&os=${encodeURIComponent(osName || '')}`;
 
-  try {
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon(logUrl);
+      try {
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(logUrl);
+        }
+      } catch (e) {}
+
+      return fetch(logUrl, { mode: 'no-cors', keepalive: true }).catch(() => {});
     }
-  } catch (e) {}
-
-  return fetch(logUrl, { mode: 'no-cors', keepalive: true }).catch(() => {});
-}
 
     async function main() {
-      // ระบบป้องกันค้าง: ถ้าเป็นโหมดดูรายงาน และเชื่อมต่อ LIFF เกิน 4 วินาที ให้เปิดหน้ารายงานทันที
+      // ระบบป้องกันค้าง: ขยายเวลาเป็น 8 วินาที เพื่อให้ LIFF Login และดึง Profile ได้สำเร็จ
       let failSafeTimer = null;
       if (initialMode === 'view') {
         failSafeTimer = setTimeout(() => {
@@ -137,29 +135,20 @@
             sendUsageLog(initialRow, 'ดูรายงาน', getCleanParam(initialParams, 'source', 'LINE Browser (Fallback)'), { displayName: 'ผู้ใช้เบราว์เซอร์ภายนอก', userId: '' }, 'web');
             window.location.replace(initialTargetUrl);
           }
-        }, 4000);
+        }, 8000);
       }
 
       try {
         await liff.init({ liffId: LIFF_ID });
         if (failSafeTimer) clearTimeout(failSafeTimer);
 
-        // อ่านค่าพารามิเตอร์อีกครั้งหลัง liff.init() ถอดรหัส liff.state เสร็จสมบูรณ์
         const params = extractAllParams();
         const mode   = getCleanParam(params, 'mode', 'view');
         const row    = getCleanParam(params, 'row', '');
         const source = getCleanParam(params, 'source', 'LINE LIFF');
 
+        // บังคับล็อกอินผ่าน LINE เสมอ เพื่อให้ดึงชื่อและ LINE User ID มาบันทึก Log ได้ครบเหมือนเดิม
         if (!liff.isLoggedIn()) {
-          // หากเปิดจากเบราว์เซอร์คอมพิวเตอร์ในโหมดดูรายงาน ให้เปิดรายงานตรงโดยไม่ต้องบังคับล็อกอินซ้ำ
-          if (mode === 'view' && !liff.isInClient()) {
-            if (!isRedirecting) {
-              isRedirecting = true;
-              await sendUsageLog(row, 'ดูรายงาน', source + ' (Desktop)', { displayName: 'ผู้เปิดผ่านคอมพิวเตอร์', userId: '' }, liff.getOS() || 'web');
-              window.location.replace(row ? `${GAS_WEB_APP_URL}?row=${encodeURIComponent(row)}` : GAS_WEB_APP_URL);
-            }
-            return;
-          }
           liff.login({ redirectUri: window.location.href });
           return;
         }
@@ -183,6 +172,7 @@
           const area     = getCleanParam(params, 'area', '-');
           const fl       = getCleanParam(params, 'fl', '-');
           const machine  = getCleanParam(params, 'machine', '-');
+          const jobType  = getCleanParam(params, 'type', '-');
           const operator = getCleanParam(params, 'operator', '-');
           const symptom  = getCleanParam(params, 'symptom', '-');
           const cause    = getCleanParam(params, 'cause', 'รอดำเนินการตรวจสอบ');
@@ -209,6 +199,7 @@
               type: 'box', layout: 'vertical', margin: 'md', spacing: 'xs',
               contents: [
                 { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'MN / MO', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: `${mn} / ${mo}`, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
+                { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'Type', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: jobType, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
                 { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'พื้นที่', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: area, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
                 { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'Functional Location', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: fl, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
                 { type: 'box', layout: 'horizontal', contents: [{ type: 'text', text: 'ชื่อเครื่องจักร', size: 'xs', color: '#888888', flex: 4 }, { type: 'text', text: machine, size: 'xs', color: '#111111', align: 'end', flex: 6, wrap: true }] },
